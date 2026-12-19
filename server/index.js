@@ -1,0 +1,364 @@
+
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import { createClient } from "@supabase/supabase-js";
+import { timingSafeEqual } from "node:crypto";
+
+dotenv.config();
+
+const app = express();
+
+app.use(cors({
+  origin: "http://localhost:5173"
+}));
+
+app.use(express.json({ limit: "100kb" }));
+
+const PORT = process.env.PORT || 3001;
+
+const requiredEnv = [
+  "SUPABASE_URL",
+  "SUPABASE_ANON_KEY",
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "TEACHER_VERIFICATION_CODE"
+];
+
+const missingEnv = requiredEnv.filter(
+  key => !process.env[key]
+);
+
+if (missingEnv.length > 0) {
+  console.error("Missing environment variables:", missingEnv.join(", "));
+  process.exit(1);
+}
+
+// Admin client: backend only. Never expose its key to the browser.
+const adminClient = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE_KEY,
+  {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false
+    }
+  }
+);
+
+// Create a separate public auth client for each request.
+function getAuthClient() {
+  return createClient(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_ANON_KEY,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false
+      }
+    }
+  );
+}
+
+function isValidTeacherCode(code) {
+  if (typeof code !== "string") return false;
+
+  const submitted = Buffer.from(code);
+  const expected = Buffer.from(
+    process.env.TEACHER_VERIFICATION_CODE
+  );
+
+  return (
+    submitted.length === expected.length &&
+    timingSafeEqual(submitted, expected)
+  );
+}
+
+// Health check
+app.get("/api/health", (req, res) => {
+  res.json({
+    success: true,
+    message: "EDU NOVA Backend is running!",
+    openRouterConfigured: Boolean(process.env.OPENROUTER_API_KEY),
+    supabaseConfigured: true
+  });
+});
+
+// Registration
+app.post("/api/auth/register", async (req, res) => {
+  let createdUserId;
+
+  try {
+    const {
+      fullName,
+      email,
+      password,
+      role,
+      academicLevel,
+      institution,
+      verificationCode
+    } = req.body;
+
+    if (
+      !fullName?.trim() ||
+      !email?.trim() ||
+      typeof password !== "string" ||
+      password.length < 8 ||
+      !["student", "teacher"].includes(role)
+    ) {
+      return res.status(400).json({
+        error: "Please provide valid registration details. Password must be at least 8 characters."
+      });
+    }
+
+    if (
+      role === "teacher" &&
+      !isValidTeacherCode(verificationCode)
+    ) {
+      return res.status(403).json({
+        error: "Invalid teacher verification code."
+      });
+    }
+
+    if (role === "student" && !academicLevel) {
+      return res.status(400).json({
+        error: "Please select your academic level."
+      });
+    }
+
+    if (role === "teacher" && !institution?.trim()) {
+      return res.status(400).json({
+        error: "Please enter your institution name."
+      });
+    }
+
+    const authClient = getAuthClient();
+
+    const { data, error } = await authClient.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: {
+          full_name: fullName.trim()
+        }
+      }
+    });
+
+    if (error) {
+      return res.status(400).json({
+        error: error.message
+      });
+    }
+
+    if (!data.user) {
+      return res.status(400).json({
+        error: "Registration could not be completed."
+      });
+    }
+
+    createdUserId = data.user.id;
+
+    const profile = {
+      id: createdUserId,
+      full_name: fullName.trim(),
+      role,
+      academic_level: role === "student" ? academicLevel : null,
+      institution: role === "teacher" ? institution.trim() : null
+    };
+
+    const { error: profileError } = await adminClient
+      .from("profiles")
+      .insert(profile);
+
+    if (profileError) {
+  console.error("PROFILE INSERT ERROR:", profileError);
+
+  await adminClient.auth.admin.deleteUser(createdUserId);
+
+  return res.status(500).json({
+    error: "Profile creation failed. Check backend terminal."
+  });
+}
+
+    return res.status(201).json({
+      success: true,
+      message: "Registration successful. Check your email for confirmation.",
+      userId: createdUserId,
+      emailConfirmationRequired: !data.session
+    });
+
+  } catch (error) {
+    if (createdUserId) {
+      await adminClient.auth.admin.deleteUser(createdUserId);
+    }
+
+    console.error("Registration error:", error.message);
+
+    return res.status(500).json({
+      error: "Registration failed. Please try again."
+    });
+  }
+});
+
+// Login
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { email, password, role } = req.body;
+
+    if (
+      !email?.trim() ||
+      typeof password !== "string" ||
+      !["student", "teacher"].includes(role)
+    ) {
+      return res.status(400).json({
+        error: "Email, password and valid portal are required."
+      });
+    }
+
+    const authClient = getAuthClient();
+
+    const { data, error } =
+      await authClient.auth.signInWithPassword({
+        email: email.trim(),
+        password
+      });
+
+    if (error || !data.user) {
+      return res.status(401).json({
+        error: error?.message || "Invalid login details."
+      });
+    }
+
+    const { data: profile, error: profileError } =
+      await adminClient
+        .from("profiles")
+        .select("id, full_name, role, academic_level, institution")
+        .eq("id", data.user.id)
+        .single();
+
+    if (profileError || !profile) {
+      await authClient.auth.signOut();
+
+      return res.status(403).json({
+        error: "User profile not found. Please contact support."
+      });
+    }
+
+    if (profile.role !== role) {
+      await authClient.auth.signOut();
+
+      return res.status(403).json({
+        error: "This account does not belong to the selected portal."
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Login successful.",
+      user: {
+        id: profile.id,
+        fullName: profile.full_name,
+        email: data.user.email,
+        role: profile.role,
+        academicLevel: profile.academic_level,
+        institution: profile.institution
+      },
+      session: data.session
+    });
+
+  } catch (error) {
+    console.error("Login error:", error.message);
+
+    return res.status(500).json({
+      error: "Login failed. Please try again."
+    });
+  }
+});
+
+// AI Assistant
+app.post("/api/ai/chat", async (req, res) => {
+  try {
+    const apiKey = process.env.OPENROUTER_API_KEY;
+
+    if (!apiKey) {
+      return res.status(500).json({
+        error: "OpenRouter API key missing."
+      });
+    }
+
+    const { messages } = req.body;
+
+    if (
+      !Array.isArray(messages) ||
+      messages.length === 0 ||
+      messages.length > 30 ||
+      !messages.every(
+        m =>
+          m &&
+          ["user", "assistant"].includes(m.role) &&
+          typeof m.content === "string" &&
+          m.content.length <= 10000
+      )
+    ) {
+      return res.status(400).json({
+        error: "Valid messages are required."
+      });
+    }
+
+    const response = await fetch(
+      "https://openrouter.ai/api/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "X-Title": "EDU NOVA"
+        },
+        body: JSON.stringify({
+          model:
+            process.env.OPENROUTER_MODEL ||
+            "openai/gpt-4o-mini",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are EDU NOVA, an intelligent academic tutor. Explain every topic clearly with examples."
+            },
+            ...messages
+          ]
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      return res.status(response.status).json({
+        error: data.error?.message || "AI request failed."
+      });
+    }
+
+    const answer = data.choices?.[0]?.message?.content;
+
+    if (typeof answer !== "string") {
+      return res.status(502).json({
+        error: "AI returned an unexpected response."
+      });
+    }
+
+    return res.json({
+      success: true,
+      answer
+    });
+
+  } catch (error) {
+    console.error("AI error:", error.message);
+
+    return res.status(500).json({
+      error: "AI request failed. Please try again."
+    });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`EDU NOVA Backend running on port ${PORT}`);
+});
