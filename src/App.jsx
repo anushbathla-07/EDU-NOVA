@@ -27,80 +27,224 @@ function Brand({ light = false }) {
   </Link>
 }
 
+
 function Landing() {
-  return <main className="landing">
-    <header className="topbar">
-      <Brand />
-      <nav className="top-links">
-        <a href="#features">Platform</a><a href="#about">Our approach</a><a href="#pathways">For everyone</a>
-      </nav>
-      <Link to="/choose-role" className="nav-cta">Enter platform <ArrowUpRight size={16}/></Link>
-    </header>
+  return (
+    <main className="landing">
+      <header className="topbar">
+        <Brand />
 
-    <section className="hero">
-      <div className="hero-art">
-        <div className="sun-glow" />
-        <div className="mountain mountain-back" />
-        <div className="mountain mountain-mid" />
-        <div className="mountain mountain-front" />
-        <div className="water" />
-        <div className="water-ripple ripple-one" />
-        <div className="water-ripple ripple-two" />
-        <div className="orbit orbit-one" /><div className="orbit orbit-two" />
-        <div className="hero-stamp"><span className="stamp-dot"/> A NEW WAY TO LEARN</div>
-        <div className="hero-copy">
-          <p className="eyebrow light">INTRODUCING EDU NOVA</p>
-          <h1>Learning,<br/><em>reimagined.</em></h1>
-          <p className="hero-sub">One intelligent space for curious minds, focused learners and inspiring teachers.</p>
-          <Link to="/choose-role" className="hero-button">Explore EDU NOVA <ArrowRight size={18}/></Link>
+        <nav className="top-links">
+          <a href="#features">Platform</a>
+          <a href="#about">Our approach</a>
+          <a href="#pathways">For everyone</a>
+        </nav>
+
+        <Link to="/choose-role" className="nav-cta">
+          Enter platform <ArrowUpRight size={16} />
+        </Link>
+      </header>
+
+      <section className="hero">
+        <div className="hero-art">
+          <div className="hero-copy">
+            <span className="hero-stamp">
+              A NEW WAY TO LEARN
+            </span>
+
+            <h1>
+              Learn Beyond
+              <br />
+              <em>Limits.</em>
+            </h1>
+
+            <p className="hero-sub">
+              One intelligent space for study, practice, focus
+              and academic support — for students and teachers.
+            </p>
+
+            <div className="hero-actions">
+              <Link to="/choose-role" className="hero-button">
+                Explore EDU NOVA <ArrowRight size={18} />
+              </Link>
+
+              <a href="#features" className="hero-secondary">
+                Explore features
+              </a>
+            </div>
+
+            <div className="hero-highlights">
+              <div>
+                <BookOpen size={21} />
+                <span>
+                  <b>For Students</b>
+                  <small>Learn · Practice · Grow</small>
+                </span>
+              </div>
+
+              <div>
+                <GraduationCap size={21} />
+                <span>
+                  <b>For Teachers</b>
+                  <small>Create · Evaluate · Guide</small>
+                </span>
+              </div>
+
+              <div>
+                <Zap size={21} />
+                <span>
+                  <b>AI Powered</b>
+                  <small>Study · Generate · Check</small>
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="hero-caption"><span>01 / 06</span><span>THE FUTURE OF LEARNING</span></div>
-      </div>
-      <aside className="palette">
-        <div className="palette-top"><span className="tiny-label">A MORE HUMAN WAY TO LEARN</span><span className="palette-number">01</span></div>
-        <div className="palette-block p1"><b>003135</b><small>DEEP OCEAN</small></div>
-        <div className="palette-block p2"><b>024950</b><small>BLUE TEAL</small></div>
-        <div className="palette-block p3"><b>964734</b><small>WARM EARTH</small></div>
-        <div className="palette-block p4"><b>0FA4AF</b><small>FRESH CURRENT</small></div>
-        <div className="palette-block p5"><b>AFDDE5</b><small>SOFT AQUA</small></div>
-      </aside>
-    </section>
+      </section>
 
-    <section className="intro-section" id="about">
-      <div className="section-kicker"><span>01</span> / A NEW LEARNING EXPERIENCE</div>
-      <div className="intro-grid">
-        <h2>More than a study app.<br/><span>A space to move forward.</span></h2>
-        <div><p>EDU NOVA brings learning, focus and academic support together. Spend less time switching between tools and more time understanding what matters.</p><Link to="/choose-role" className="text-link">Find your learning space <ArrowUpRight size={17}/></Link></div>
-      </div>
-    </section>
+      <section className="intro-section" id="about">
+        <div className="section-kicker">
+          <span>01</span> / A NEW LEARNING EXPERIENCE
+        </div>
 
-    <section className="feature-section" id="features">
-      <div className="section-heading"><div><div className="section-kicker"><span>02</span> / THE PLATFORM</div><h2>Everything you need.<br/><span>In one clear direction.</span></h2></div><p>Thoughtful tools for every step of the learning journey.</p></div>
-      <div className="feature-grid">
-        {features.map((f, i) => <article className={`feature-card feature-${i+1}`} key={f.number}>
-          <div className="feature-top"><span>{f.number} / 06</span><Icon name={f.icon} size={24}/></div>
-          <div><span className="feature-tag">{f.tag}</span><h3>{f.title}</h3><p>{f.desc}</p></div>
-          <span className="feature-arrow"><ArrowUpRight size={18}/></span>
-        </article>)}
-      </div>
-    </section>
+        <div className="intro-grid">
+          <h2>
+            More than a study app.
+            <br />
+            <span>A space to move forward.</span>
+          </h2>
 
-    <section className="pathways" id="pathways">
-      <div className="section-kicker light"><span>03</span> / YOUR SPACE</div>
-      <h2>One platform.<br/><i>Two perspectives.</i></h2>
-      <div className="pathway-cards">
-        <Link to="/choose-role" className="pathway-card student-path"><span className="pathway-icon"><BookOpen/></span><div><small>FOR THE CURIOUS</small><h3>Student portal</h3><p>Build habits, explore ideas and take charge of your learning.</p></div><ArrowUpRight className="path-arrow"/></Link>
-        <Link to="/choose-role" className="pathway-card teacher-path"><span className="pathway-icon"><GraduationCap/></span><div><small>FOR THE INSPIRING</small><h3>Teacher portal</h3><p>Create assessments, review answers and support every learner.</p></div><ArrowUpRight className="path-arrow"/></Link>
-      </div>
-    </section>
+          <div>
+            <p>
+              EDU NOVA brings learning, focus and academic
+              support together. Spend less time switching
+              between tools and more time understanding
+              what matters.
+            </p>
 
-    <section className="closing-cta">
-      <div><span className="section-kicker"><span>04</span> / BEGIN HERE</span><h2>Your next chapter<br/>starts with a question.</h2></div>
-      <Link to="/choose-role" className="round-link">Enter EDU NOVA <ArrowUpRight/></Link>
-    </section>
-    <Footer/>
-  </main>
+            <Link to="/choose-role" className="text-link">
+              Find your learning space
+              <ArrowUpRight size={17} />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="feature-section" id="features">
+        <div className="section-heading">
+          <div>
+            <div className="section-kicker">
+              <span>02</span> / THE PLATFORM
+            </div>
+
+            <h2>
+              Everything you need.
+              <br />
+              <span>In one clear direction.</span>
+            </h2>
+          </div>
+
+          <p>
+            Thoughtful tools for every step of the learning journey.
+          </p>
+        </div>
+
+        <div className="feature-grid">
+          {features.map((f, i) => (
+            <article
+              className={`feature-card feature-${i + 1}`}
+              key={f.number}
+            >
+              <div className="feature-top">
+                <span>{f.number} / 06</span>
+                <Icon name={f.icon} size={24} />
+              </div>
+
+              <div>
+                <span className="feature-tag">{f.tag}</span>
+                <h3>{f.title}</h3>
+                <p>{f.desc}</p>
+              </div>
+
+              <span className="feature-arrow">
+                <ArrowUpRight size={18} />
+              </span>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="pathways" id="pathways">
+        <div className="section-kicker light">
+          <span>03</span> / YOUR SPACE
+        </div>
+
+        <h2>
+          One platform.
+          <br />
+          <i>Two perspectives.</i>
+        </h2>
+
+        <div className="pathway-cards">
+          <Link to="/choose-role" className="pathway-card student-path">
+            <span className="pathway-icon">
+              <BookOpen />
+            </span>
+
+            <div>
+              <small>FOR THE CURIOUS</small>
+              <h3>Student portal</h3>
+              <p>
+                Build habits, explore ideas and take charge
+                of your learning.
+              </p>
+            </div>
+
+            <ArrowUpRight className="path-arrow" />
+          </Link>
+
+          <Link to="/choose-role" className="pathway-card teacher-path">
+            <span className="pathway-icon">
+              <GraduationCap />
+            </span>
+
+            <div>
+              <small>FOR THE INSPIRING</small>
+              <h3>Teacher portal</h3>
+              <p>
+                Create assessments, review answers and
+                support every learner.
+              </p>
+            </div>
+
+            <ArrowUpRight className="path-arrow" />
+          </Link>
+        </div>
+      </section>
+
+      <section className="closing-cta">
+        <div>
+          <span className="section-kicker">
+            <span>04</span> / BEGIN HERE
+          </span>
+
+          <h2>
+            Your next chapter
+            <br />
+            starts with a question.
+          </h2>
+        </div>
+
+        <Link to="/choose-role" className="round-link">
+          Enter EDU NOVA <ArrowUpRight />
+        </Link>
+      </section>
+
+      <Footer />
+    </main>
+  )
 }
+
 
 function Footer() {
   return <footer className="footer"><Brand light/><span>© {new Date().getFullYear()} EDU NOVA. Built for the next generation of learners.</span><a href="#top">Back to top ↑</a></footer>
@@ -600,7 +744,7 @@ if (teacherCheck !== true) {
     setChatLoading(true)
 
     try {
-      const response = await fetch('http://localhost:3001/api/ai/chat', {
+      const response = await fetch('https://edu-nova-zzr9.onrender.com/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
