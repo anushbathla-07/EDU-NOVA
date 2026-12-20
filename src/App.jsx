@@ -149,7 +149,7 @@ function AuthPage({ role }) {
           verificationCode: role === 'teacher' ? verificationCode : null
         }
 
-        const response = await fetch('http://localhost:3001/api/auth/register', {
+        const response = await fetch('https://edu-nova-zzr9.onrender.com/api/auth/register', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'
@@ -168,7 +168,7 @@ function AuthPage({ role }) {
         setPassword('')
         setVerificationCode('')
       } else {
-        const response = await fetch('http://localhost:3001/api/auth/login', {
+        const response = await fetch('https://edu-nova-zzr9.onrender.com/api/auth/login', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'
