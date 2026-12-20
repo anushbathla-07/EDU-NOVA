@@ -275,7 +275,11 @@ function AuthPage({ role }) {
   const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
-
+const enterDemo = () => {
+  if (role === 'student') {
+    navigate('/student?demo=true')
+  }
+}
   const submit = async (e) => {
     e.preventDefault()
     setNotice('')
@@ -496,6 +500,17 @@ function AuthPage({ role }) {
               <ArrowRight size={17} />
             </button>
           </form>
+          {role === 'student' && (
+  <button
+    type="button"
+    className="soft-button full"
+    onClick={enterDemo}
+    style={{ marginTop: '14px' }}
+  >
+    Enter Student Demo Dashboard
+    <ArrowRight size={17} />
+  </button>
+)}
 
           {notice && (
             <div className="notice" role="status">
@@ -600,7 +615,8 @@ const [selectedPaper, setSelectedPaper] = useState(null)
   const [quizAnswer, setQuizAnswer] = useState('')
   const [quizSubmitted, setQuizSubmitted] = useState(false)
   const navigate = useNavigate()
-
+const isDemo = new URLSearchParams(window.location.search)
+  .get('demo') === 'true'
   useEffect(()=>{ if(!running) return; const id=setInterval(()=>setSeconds(s=>s>0?s-1:0),1000); return ()=>clearInterval(id)},[running])
   useEffect(()=>{ if(seconds===0) setRunning(false) },[seconds])
     useEffect(() => {
@@ -1040,7 +1056,9 @@ if (page === 'papers') {
 
   return <div className="dashboard-shell">
     <aside className={`sidebar ${mobileOpen?'open':''}`}><div className="side-brand"><Brand light/><button className="close-menu" onClick={()=>setMobileOpen(false)}><X/></button></div><div className="side-role"><span className="role-avatar">{role==='student'?'S':'T'}</span><span><b>{role==='student'?'Student workspace':'Teacher workspace'}</b><small>EDU NOVA PORTAL</small></span></div><div className="nav-caption">WORKSPACE</div><nav className="side-nav">{nav.map(n=><NavLink end={n.path==='/'+role} to={n.path} key={n.path} onClick={()=>setMobileOpen(false)}><Icon name={n.icon}/>{n.label}</NavLink>)}</nav><div className="side-bottom"><div className="help-card"><Sparkles size={18}/><b>Keep moving forward.</b><small>Small steps build lasting progress.</small></div><Link to="/" className="logout-link">← Back to website</Link></div></aside>
-    <main className="dashboard-main"><header className="dash-topbar"><button className="menu-button" onClick={()=>setMobileOpen(true)}><Menu/></button><div className="breadcrumb">EDU NOVA <span>/</span> {role.toUpperCase()} <span>/</span> {current.label.toUpperCase()}</div><div className="top-user"><span className="online-dot"/><span>{userName}</span><span className="user-avatar">{role==='student'?'A':'T'}</span></div></header><div className="dash-content"><div className="page-heading"><div><span className="eyebrow">{role==='student'?'YOUR LEARNING SPACE':'YOUR TEACHING SPACE'}</span><h1>{page==='overview'?(role==='student'?'Good to see you, Anush.':'Welcome to your workspace.') : current.label}</h1><p>{page==='overview'?'A clear view of what matters today.':'Tools designed to make learning and teaching more effective.'}</p></div><div className="date-pill"><Clock3 size={15}/> {new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</div></div>{renderContent()}</div></main>
+    <main className="dashboard-main"><header className="dash-topbar"><button className="menu-button" onClick={()=>setMobileOpen(true)}><Menu/></button><div className="breadcrumb">EDU NOVA <span>/</span> {role.toUpperCase()} <span>/</span> {current.label.toUpperCase()}</div>{isDemo && (
+  <span className="eyebrow">DEMO MODE · SAMPLE DATA</span>
+)}<div className="top-user"><span className="online-dot"/><span>{userName}</span><span className="user-avatar">{role==='student'?'A':'T'}</span></div></header><div className="dash-content"><div className="page-heading"><div><span className="eyebrow">{role==='student'?'YOUR LEARNING SPACE':'YOUR TEACHING SPACE'}</span><h1>{page==='overview'?(role==='student'?'Good to see you, Anush.':'Welcome to your workspace.') : current.label}</h1><p>{page==='overview'?'A clear view of what matters today.':'Tools designed to make learning and teaching more effective.'}</p></div><div className="date-pill"><Clock3 size={15}/> {new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</div></div>{renderContent()}</div></main>
   </div>
 }
 
