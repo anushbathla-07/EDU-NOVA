@@ -19,6 +19,8 @@ const Icon = ({ name, size = 19, ...props }) => {
   const Comp = Icons[name] || Icons.Sparkles
   return <Comp size={size} strokeWidth={1.8} {...props} />
 }
+const isDemo =
+  new URLSearchParams(window.location.search).get('demo') === 'true'
 
 function Brand({ light = false }) {
   return <Link to="/" className={`brand ${light ? 'brand-light' : ''}`}>
