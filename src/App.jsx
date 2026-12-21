@@ -607,15 +607,25 @@ function DashboardLayout({ role }) {
   const [chat, setChat] = useState([])
   const [message, setMessage] = useState('')
   const [chatLoading, setChatLoading] = useState(false)
-  const [paperLevel, setPaperLevel] = useState('College')
-  const [difficulty, setDifficulty] = useState('Medium')
-  const [subject, setSubject] = useState('Mathematics')
-  const [generated, setGenerated] = useState(false)
-  const [paperNotice, setPaperNotice] = useState('')
-  const [savedPapers, setSavedPapers] = useState([])
+  
+const [paperLevel, setPaperLevel] = useState('College')
+const [difficulty, setDifficulty] = useState('Medium')
+const [subject, setSubject] = useState('Mathematics')
+const [questionFormat, setQuestionFormat] = useState('Mixed')
+const [questionCount, setQuestionCount] = useState(10)
+const [totalMarks, setTotalMarks] = useState(50)
+
+const [generated, setGenerated] = useState(false)
+const [generatedPaper, setGeneratedPaper] = useState(null)
+const [generatingPaper, setGeneratingPaper] = useState(false)
+
+const [paperNotice, setPaperNotice] = useState('')
+const [savedPapers, setSavedPapers] = useState([])
 const [papersLoading, setPapersLoading] = useState(false)
 const [papersNotice, setPapersNotice] = useState('')
 const [selectedPaper, setSelectedPaper] = useState(null)
+const [savingPaper, setSavingPaper] = useState(false)
+
   const [quizAnswer, setQuizAnswer] = useState('')
   const [quizSubmitted, setQuizSubmitted] = useState(false)
   const navigate = useNavigate()
@@ -745,63 +755,147 @@ const deleteQuestionPaper = async (paperId) => {
   }
 }
 
-const saveQuestionPaper = async () => {
-  setPaperNotice('Question paper saved successfully!')
-  await loadQuestionPapers()
+
+const generateQuestionPaper = async () => {
+  setPaperNotice('')
+  setGeneratedPaper(null)
+  setGenerated(false)
+
+  if (!subject.trim()) {
+    setPaperNotice('Please enter a subject.')
+    return
+  }
+
+  if (
+    !Number.isInteger(Number(questionCount)) ||
+    Number(questionCount) < 1 ||
+    Number(questionCount) > 50 ||
+    !Number.isInteger(Number(totalMarks)) ||
+    Number(totalMarks) < 1 ||
+    Number(totalMarks) > 500
+  ) {
+    setPaperNotice('Please enter valid question and marks values.')
+    return
+  }
+
+  setGeneratingPaper(true)
 
   try {
-    const { data: { user }, error: userError } =
-      await supabase.auth.getUser()
+    const {
+      data: { session },
+      error: sessionError
+    } = await supabase.auth.getSession()
+
+    if (sessionError) throw sessionError
+
+    if (!session?.access_token) {
+      throw new Error('Please login again.')
+    }
+
+    const response = await fetch(
+      'https://edu-nova-zzr9.onrender.com/api/ai/generate-paper',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({
+          subject: subject.trim(),
+          academicLevel: paperLevel,
+          difficulty,
+          questionFormat,
+          questionCount: Number(questionCount),
+          totalMarks: Number(totalMarks)
+        })
+      }
+    )
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Question generation failed.')
+    }
+
+    if (!data.paper?.questions?.length) {
+      throw new Error('No questions were generated.')
+    }
+
+    setGeneratedPaper(data.paper)
+    setGenerated(true)
+    setPaperNotice('Question paper generated successfully!')
+  } catch (error) {
+    console.error('Generate paper error:', error)
+    setPaperNotice(error.message || 'Could not generate question paper.')
+  } finally {
+    setGeneratingPaper(false)
+  }
+}
+
+const saveQuestionPaper = async () => {
+  if (!generatedPaper?.questions?.length) {
+    setPaperNotice('Generate a question paper first.')
+    return
+  }
+
+  setSavingPaper(true)
+  setPaperNotice('')
+
+  try {
+    const {
+      data: { user },
+      error: userError
+    } = await supabase.auth.getUser()
 
     if (userError || !user) {
       throw new Error('Please login again.')
     }
-    const { data: profileCheck, error: profileError } = await supabase
-  .from('profiles')
-  .select('id, role')
-  .eq('id', user.id)
-  .maybeSingle()
 
-console.log('Logged-in user ID:', user.id)
-console.log('Profile from browser:', profileCheck)
-console.log('Profile error:', profileError)
+    const {
+      data: profile,
+      error: profileError
+    } = await supabase
+      .from('profiles')
+      .select('id, role')
+      .eq('id', user.id)
+      .maybeSingle()
 
-if (profileError) throw profileError
+    if (profileError) throw profileError
 
-if (profileCheck?.role !== 'teacher') {
-  throw new Error('Teacher profile does not match logged-in account.')
-}
+    if (profile?.role !== 'teacher') {
+      throw new Error('Only teacher accounts can save papers.')
+    }
 
-console.log('Logged in user ID:', user.id)
-console.log('Teacher verification:', teacherCheck)
-console.log('Teacher verification error:', teacherError)
-
-if (teacherError) throw teacherError
-
-if (teacherCheck !== true) {
-  throw new Error('Your account is not verified as a teacher.')
-}
-
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('question_papers')
       .insert({
         teacher_id: user.id,
-        title: `${subject} Question Paper`,
-        subject: subject,
+        title: generatedPaper.title,
+        subject: subject.trim(),
         academic_level: paperLevel,
-        difficulty: difficulty,
-        question_count: 10,
-        total_marks: 50,
-        questions: []
+        difficulty,
+        question_count: Number(questionCount),
+        total_marks: Number(totalMarks),
+        questions: {
+          instructions: generatedPaper.instructions || [],
+          items: generatedPaper.questions
+        }
       })
+      .select()
+      .single()
 
     if (error) throw error
 
-    setPaperNotice('Question paper saved successfully!')
+    setSavedPapers(prev => [data, ...prev])
+    setPaperNotice('Complete question paper saved successfully!')
   } catch (error) {
+    console.error('Save paper error:', error)
     setPaperNotice(error.message || 'Could not save question paper.')
+  } finally {
+    setSavingPaper(false)
   }
 }
+
 
   const toggleTask = i => setTasks(tasks.map((t,j)=>j===i?{...t,done:!t.done}:t))
   const sendChat = async (e) => {
@@ -964,12 +1058,13 @@ const renderContent = () => {
   }
 
   
+
 if (page === 'papers') {
   return (
     <section className="panel">
       <PanelTitle
-        title={role === 'teacher' ? 'Question paper studio' : 'Practice question papers'}
-        sub="Set the academic context and create a structured paper."
+        title={role === 'teacher' ? 'Question Paper Studio' : 'Practice Question Papers'}
+        sub="Generate complete academic question papers with EDU NOVA AI."
       />
 
       <div className="form-grid">
@@ -984,7 +1079,11 @@ if (page === 'papers') {
 
         <label>
           Subject
-          <input value={subject} onChange={e => setSubject(e.target.value)} />
+          <input
+            value={subject}
+            onChange={e => setSubject(e.target.value)}
+            placeholder="Enter subject"
+          />
         </label>
 
         <label>
@@ -998,32 +1097,123 @@ if (page === 'papers') {
 
         <label>
           Question format
-          <select>
-            <option>Mixed question types</option>
-            <option>MCQ</option>
-            <option>Short answer</option>
-            <option>Long answer</option>
+          <select value={questionFormat} onChange={e => setQuestionFormat(e.target.value)}>
+            <option value="Mixed">Mixed question types</option>
+            <option value="MCQ">MCQ</option>
+            <option value="Short Answer">Short answer</option>
+            <option value="Long Answer">Long answer</option>
           </select>
         </label>
 
         <label>
           Number of questions
-          <input type="number" defaultValue="10" min="1" max="100" />
+          <input
+            type="number"
+            min="1"
+            max="50"
+            value={questionCount}
+            onChange={e => setQuestionCount(Number(e.target.value))}
+          />
         </label>
 
         <label>
           Total marks
-          <input type="number" defaultValue="50" min="1" />
+          <input
+            type="number"
+            min="1"
+            max="500"
+            value={totalMarks}
+            onChange={e => setTotalMarks(Number(e.target.value))}
+          />
         </label>
       </div>
 
       {role === 'teacher' && (
-        <button className="primary-button" onClick={saveQuestionPaper}>
-          Save question paper <Sparkles size={17} />
+        <button
+          type="button"
+          className="primary-button"
+          onClick={generateQuestionPaper}
+          disabled={generatingPaper}
+        >
+          {generatingPaper ? 'Generating question paper...' : 'Generate Question Paper'}
+          <Sparkles size={17} />
         </button>
       )}
 
-      {paperNotice && <div className="notice">{paperNotice}</div>}
+      {paperNotice && <div className="notice" role="status">{paperNotice}</div>}
+
+      {generatedPaper && (
+        <section className="panel" style={{ marginTop: '24px' }}>
+          <div className="panel-title">
+            <div>
+              <h2>{generatedPaper.title}</h2>
+              <p>AI-generated question paper preview</p>
+            </div>
+            <span className="panel-spark"><Sparkles size={18} /></span>
+          </div>
+
+          <div className="paper-preview">
+            <p><b>Subject:</b> {subject}</p>
+            <p><b>Academic Level:</b> {paperLevel}</p>
+            <p><b>Difficulty:</b> {difficulty}</p>
+            <p><b>Total Questions:</b> {generatedPaper.questions.length}</p>
+            <p><b>Total Marks:</b> {totalMarks}</p>
+
+            <hr />
+
+            <h3>Instructions</h3>
+            {generatedPaper.instructions?.length ? (
+              <ol>
+                {generatedPaper.instructions.map((item, index) => (
+                  <li key={index}>{item}</li>
+                ))}
+              </ol>
+            ) : (
+              <p>Answer all questions.</p>
+            )}
+
+            <hr />
+
+            <h3>Questions</h3>
+            {generatedPaper.questions.map((question, index) => (
+              <article
+                key={index}
+                className="panel"
+                style={{ marginTop: '14px' }}
+              >
+                <p><b>Q{index + 1}. {question.question}</b></p>
+                <p><small>{question.type} · {question.marks} marks</small></p>
+
+                {question.type === 'MCQ' && (
+                  <ol type="A">
+                    {question.options?.map((option, optionIndex) => (
+                      <li key={optionIndex}>{option}</li>
+                    ))}
+                  </ol>
+                )}
+
+                <details style={{ marginTop: '12px' }}>
+                  <summary>View answer and explanation</summary>
+                  <p><b>Answer:</b> {question.answer}</p>
+                  <p><b>Explanation:</b> {question.explanation}</p>
+                </details>
+              </article>
+            ))}
+          </div>
+
+          {role === 'teacher' && (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={saveQuestionPaper}
+              disabled={savingPaper}
+              style={{ marginTop: '20px' }}
+            >
+              {savingPaper ? 'Saving paper...' : 'Save Complete Question Paper'}
+            </button>
+          )}
+        </section>
+      )}
 
       {role === 'teacher' && (
         <section className="panel" style={{ marginTop: '24px' }}>
@@ -1032,9 +1222,7 @@ if (page === 'papers') {
             sub="All your saved question papers in one place."
           />
 
-          {papersNotice && (
-            <div className="notice">{papersNotice}</div>
-          )}
+          {papersNotice && <div className="notice">{papersNotice}</div>}
 
           {papersLoading ? (
             <p>Loading your papers...</p>
@@ -1048,9 +1236,9 @@ if (page === 'papers') {
                 <div className="task-row" key={paper.id}>
                   <div style={{ flex: 1 }}>
                     <b>{paper.title}</b>
-                    <p>
-                      {paper.subject} · {paper.academic_level} · {paper.difficulty}
-                    </p>
+                    <p>{paper.subject} · {paper.academic_level} · {paper.difficulty}</p>
+                    <small>{paper.question_count} Questions · {paper.total_marks} Marks</small>
+                    <br />
                     <small>
                       Created: {new Date(paper.created_at).toLocaleDateString('en-IN')}
                     </small>
@@ -1080,19 +1268,53 @@ if (page === 'papers') {
             <div className="panel" style={{ marginTop: '20px' }}>
               <PanelTitle
                 title={selectedPaper.title}
-                sub="Question paper details"
+                sub="Complete saved question paper"
               />
 
               <p><b>Subject:</b> {selectedPaper.subject}</p>
               <p><b>Academic level:</b> {selectedPaper.academic_level}</p>
               <p><b>Difficulty:</b> {selectedPaper.difficulty}</p>
-              <p><b>Questions:</b> {selectedPaper.question_count}</p>
-              <p><b>Total marks:</b> {selectedPaper.total_marks}</p>
+              <p><b>Total Questions:</b> {selectedPaper.question_count}</p>
+              <p><b>Total Marks:</b> {selectedPaper.total_marks}</p>
+
+              <hr />
+
+              <h3>Instructions</h3>
+              {(selectedPaper.questions?.instructions || []).map((instruction, index) => (
+                <p key={index}>{index + 1}. {instruction}</p>
+              ))}
+
+              <h3>Complete Question Paper</h3>
+              {(selectedPaper.questions?.items || []).map((question, index) => (
+                <article
+                  className="panel"
+                  key={index}
+                  style={{ marginTop: '14px' }}
+                >
+                  <p><b>Q{index + 1}. {question.question}</b></p>
+                  <p><small>{question.type} · {question.marks} marks</small></p>
+
+                  {question.type === 'MCQ' && (
+                    <ol type="A">
+                      {question.options?.map((option, optionIndex) => (
+                        <li key={optionIndex}>{option}</li>
+                      ))}
+                    </ol>
+                  )}
+
+                  <details>
+                    <summary>View answer and explanation</summary>
+                    <p><b>Answer:</b> {question.answer}</p>
+                    <p><b>Explanation:</b> {question.explanation}</p>
+                  </details>
+                </article>
+              ))}
 
               <button
                 type="button"
                 className="soft-button"
                 onClick={() => setSelectedPaper(null)}
+                style={{ marginTop: '16px' }}
               >
                 Close details
               </button>
@@ -1104,8 +1326,7 @@ if (page === 'papers') {
   )
 }
 
-
-  return <Overview role={role} tasks={tasks} />
+return <Overview role={role} tasks={tasks} />
 }
 
   return <div className="dashboard-shell">

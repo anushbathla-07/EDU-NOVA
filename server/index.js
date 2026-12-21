@@ -372,6 +372,265 @@ app.post("/api/ai/chat", async (req, res) => {
   }
 });
 
+// Generate complete question paper using OpenRouter
+app.post("/api/ai/generate-paper", async (req, res) => {
+  try {
+    const apiKey = process.env.OPENROUTER_API_KEY;
+
+    if (!apiKey) {
+      return res.status(500).json({
+        error: "OpenRouter API key missing."
+      });
+    }
+
+    // Verify logged-in user from Supabase access token
+    const authHeader = req.headers.authorization || "";
+    const accessToken = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : "";
+
+    if (!accessToken) {
+      return res.status(401).json({
+        error: "Login required."
+      });
+    }
+
+    const authClient = getAuthClient();
+
+    const {
+      data: { user },
+      error: authError
+    } = await authClient.auth.getUser(accessToken);
+
+    if (authError || !user) {
+      return res.status(401).json({
+        error: "Invalid or expired login session."
+      });
+    }
+
+    // Verify teacher role
+    const { data: profile, error: profileError } = await adminClient
+      .from("profiles")
+      .select("id, role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profileError) throw profileError;
+
+    if (!profile || profile.role !== "teacher") {
+      return res.status(403).json({
+        error: "Only verified teacher accounts can generate question papers."
+      });
+    }
+
+    const {
+      subject,
+      academicLevel,
+      difficulty,
+      questionFormat,
+      questionCount,
+      totalMarks
+    } = req.body;
+
+    if (
+      typeof subject !== "string" ||
+      !subject.trim() ||
+      typeof academicLevel !== "string" ||
+      !["Easy", "Medium", "Hard"].includes(difficulty) ||
+      !["MCQ", "Short Answer", "Long Answer", "Mixed"].includes(questionFormat) ||
+      !Number.isInteger(questionCount) ||
+      questionCount < 1 ||
+      questionCount > 50 ||
+      !Number.isInteger(totalMarks) ||
+      totalMarks < 1 ||
+      totalMarks > 500
+    ) {
+      return res.status(400).json({
+        error: "Please provide valid question paper settings."
+      });
+    }
+
+    const prompt = `
+Create a complete academic question paper.
+
+Subject: ${subject.trim()}
+Academic Level: ${academicLevel}
+Difficulty: ${difficulty}
+Question Format: ${questionFormat}
+Number of Questions: ${questionCount}
+Total Marks: ${totalMarks}
+
+Requirements:
+1. Generate exactly ${questionCount} questions.
+2. Total marks of all questions must equal ${totalMarks}.
+3. Questions must match the subject and academic level.
+4. Follow the selected difficulty.
+5. For MCQ questions, provide exactly four options.
+6. For short and long answer questions, do not provide options.
+7. Include a correct answer and a short explanation for every question.
+8. Distribute marks sensibly.
+9. Do not include markdown fences.
+10. Return valid JSON only.
+
+Use this exact JSON structure:
+{
+  "title": "Question Paper Title",
+  "instructions": ["Instruction 1", "Instruction 2"],
+  "questions": [
+    {
+      "number": 1,
+      "type": "MCQ",
+      "question": "Question text",
+      "options": ["A", "B", "C", "D"],
+      "marks": 2,
+      "answer": "Correct answer",
+      "explanation": "Explanation"
+    }
+  ]
+}
+`;
+
+    const response = await fetch(
+      "https://openrouter.ai/api/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "X-Title": "EDU NOVA Question Paper Studio"
+        },
+        body: JSON.stringify({
+          model:
+            process.env.OPENROUTER_MODEL ||
+            "openai/gpt-4o-mini",
+          temperature: 0.4,
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are EDU NOVA's academic examination paper generator. Return only valid JSON matching the requested schema."
+            },
+            {
+              role: "user",
+              content: prompt
+            }
+          ]
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      console.error("OpenRouter error:", data.error);
+
+      return res.status(502).json({
+        error: data.error?.message || "Question generation failed."
+      });
+    }
+
+    let content = data.choices?.[0]?.message?.content;
+
+    if (Array.isArray(content)) {
+      content = content
+        .map(item => item.text || "")
+        .join("");
+    }
+
+    if (typeof content !== "string" || !content.trim()) {
+      return res.status(502).json({
+        error: "AI returned an empty question paper."
+      });
+    }
+
+    // Remove accidental Markdown fences
+    content = content
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    let paper;
+
+    try {
+      paper = JSON.parse(content);
+    } catch {
+      console.error("Invalid AI JSON:", content);
+
+      return res.status(502).json({
+        error: "AI returned an invalid paper format. Please generate again."
+      });
+    }
+
+    if (
+      !paper ||
+      !Array.isArray(paper.questions) ||
+      paper.questions.length !== questionCount
+    ) {
+      return res.status(502).json({
+        error: "AI did not generate the requested number of questions."
+      });
+    }
+
+    let marksSum = 0;
+
+    for (let i = 0; i < paper.questions.length; i++) {
+      const question = paper.questions[i];
+
+      if (
+        typeof question.question !== "string" ||
+        !question.question.trim() ||
+        !Number.isFinite(question.marks) ||
+        question.marks <= 0 ||
+        typeof question.answer !== "string"
+      ) {
+        return res.status(502).json({
+          error: `Question ${i + 1} has invalid data. Please generate again.`
+        });
+      }
+
+      if (
+        question.type === "MCQ" &&
+        (!Array.isArray(question.options) ||
+          question.options.length !== 4)
+      ) {
+        return res.status(502).json({
+          error: `Question ${i + 1} does not have four MCQ options.`
+        });
+      }
+
+      marksSum += question.marks;
+      question.number = i + 1;
+    }
+
+    if (marksSum !== totalMarks) {
+      return res.status(502).json({
+        error: `Generated marks total ${marksSum}, but requested total was ${totalMarks}. Please generate again.`
+      });
+    }
+
+    return res.json({
+      success: true,
+      paper: {
+        title:
+          paper.title ||
+          `${subject.trim()} Question Paper`,
+        instructions: Array.isArray(paper.instructions)
+          ? paper.instructions
+          : [],
+        questions: paper.questions
+      }
+    });
+
+  } catch (error) {
+    console.error("Question paper generation error:", error);
+
+    return res.status(500).json({
+      error: "Question paper generation failed. Please try again."
+    });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`EDU NOVA Backend running on port ${PORT}`);
 });
