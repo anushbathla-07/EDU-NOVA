@@ -594,7 +594,9 @@ function DashboardLayout({ role }) {
   const nav = role === 'student' ? studentNav : teacherNav
   const location = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [userName, setUserName] = useState(role === 'student' ? 'Anush' : 'Teacher')
+  const [userName, setUserName] = useState(
+  role === 'student' ? 'Student' : 'Teacher'
+)
   const [taskInput, setTaskInput] = useState('')
   const [tasks, setTasks] = useState([{text:'Review today’s learning goals',done:false},{text:'Complete one practice session',done:true}])
   const [seconds, setSeconds] = useState(25*60)
@@ -615,8 +617,58 @@ const [selectedPaper, setSelectedPaper] = useState(null)
   const [quizAnswer, setQuizAnswer] = useState('')
   const [quizSubmitted, setQuizSubmitted] = useState(false)
   const navigate = useNavigate()
-const isDemo = new URLSearchParams(window.location.search)
-  .get('demo') === 'true'
+
+useEffect(() => {
+  let active = true
+
+  const loadUserName = async () => {
+    if (isDemo) {
+      setUserName('Student')
+      return
+    }
+
+    try {
+      const {
+        data: { user },
+        error
+      } = await supabase.auth.getUser()
+
+      if (error) throw error
+
+      if (!user) return
+
+      // First try the Supabase profiles table
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('full_name')
+        .eq('id', user.id)
+        .maybeSingle()
+
+      if (profileError) {
+        console.error('Profile name fetch error:', profileError)
+      }
+
+      const name =
+        profile?.full_name ||
+        user.user_metadata?.full_name ||
+        user.email?.split('@')[0] ||
+        (role === 'student' ? 'Student' : 'Teacher')
+
+      if (active) {
+        setUserName(name)
+      }
+    } catch (error) {
+      console.error('Username fetch error:', error)
+    }
+  }
+
+  loadUserName()
+
+  return () => {
+    active = false
+  }
+}, [role, isDemo])
+
   useEffect(()=>{ if(!running) return; const id=setInterval(()=>setSeconds(s=>s>0?s-1:0),1000); return ()=>clearInterval(id)},[running])
   useEffect(()=>{ if(seconds===0) setRunning(false) },[seconds])
     useEffect(() => {
@@ -1058,7 +1110,13 @@ if (page === 'papers') {
     <aside className={`sidebar ${mobileOpen?'open':''}`}><div className="side-brand"><Brand light/><button className="close-menu" onClick={()=>setMobileOpen(false)}><X/></button></div><div className="side-role"><span className="role-avatar">{role==='student'?'S':'T'}</span><span><b>{role==='student'?'Student workspace':'Teacher workspace'}</b><small>EDU NOVA PORTAL</small></span></div><div className="nav-caption">WORKSPACE</div><nav className="side-nav">{nav.map(n=><NavLink end={n.path==='/'+role} to={n.path} key={n.path} onClick={()=>setMobileOpen(false)}><Icon name={n.icon}/>{n.label}</NavLink>)}</nav><div className="side-bottom"><div className="help-card"><Sparkles size={18}/><b>Keep moving forward.</b><small>Small steps build lasting progress.</small></div><Link to="/" className="logout-link">← Back to website</Link></div></aside>
     <main className="dashboard-main"><header className="dash-topbar"><button className="menu-button" onClick={()=>setMobileOpen(true)}><Menu/></button><div className="breadcrumb">EDU NOVA <span>/</span> {role.toUpperCase()} <span>/</span> {current.label.toUpperCase()}</div>{isDemo && (
   <span className="eyebrow">DEMO MODE · SAMPLE DATA</span>
-)}<div className="top-user"><span className="online-dot"/><span>{userName}</span><span className="user-avatar">{role==='student'?'A':'T'}</span></div></header><div className="dash-content"><div className="page-heading"><div><span className="eyebrow">{role==='student'?'YOUR LEARNING SPACE':'YOUR TEACHING SPACE'}</span><h1>{page==='overview'?(role==='student'?'Good to see you, Anush.':'Welcome to your workspace.') : current.label}</h1><p>{page==='overview'?'A clear view of what matters today.':'Tools designed to make learning and teaching more effective.'}</p></div><div className="date-pill"><Clock3 size={15}/> {new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</div></div>{renderContent()}</div></main>
+)}<div className="top-user"><span className="online-dot"/><span>{userName}</span><span className="user-avatar">
+  {userName.charAt(0).toUpperCase()}
+</span></div></header><div className="dash-content"><div className="page-heading"><div><span className="eyebrow">{role==='student'?'YOUR LEARNING SPACE':'YOUR TEACHING SPACE'}</span><h1>
+  {page === 'overview'
+    ? `Good to see you, ${userName}.`
+    : current.label}
+</h1><p>{page==='overview'?'A clear view of what matters today.':'Tools designed to make learning and teaching more effective.'}</p></div><div className="date-pill"><Clock3 size={15}/> {new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</div></div>{renderContent()}</div></main>
   </div>
 }
 
